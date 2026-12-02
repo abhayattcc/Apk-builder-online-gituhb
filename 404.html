@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redirecting…</title>
+<style>body{font-family:system-ui,sans-serif;text-align:center;padding:3rem 1rem;color-scheme:light dark}</style>
+<p id="msg">Redirecting…</p>
+<script>
+(function () {
+  var parts = location.pathname.split("/").filter(Boolean);
+  var base = "/";
+  // Project site (user.github.io/repo/code): first segment is the repo name
+  if (/\.github\.io$/i.test(location.hostname) && parts.length > 0) {
+    var userSite = location.hostname.split(".")[0].toLowerCase() + ".github.io";
+    // user/org site repos are served at root; project sites at /repo/
+    // We detect a project site by checking whether links.json exists under /repo/
+    base = "/" + parts[0] + "/";
+  }
+  function find(b, codeParts) {
+    return fetch(b + "links.json", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (map) { return { map: map, code: codeParts.join("/") }; });
+  }
+  find(base, parts.slice(1))
+    .catch(function () { return find("/", parts); })
+    .then(function (res) {
+      var url = res.map[res.code];
+      if (url) location.replace(url);
+      else document.getElementById("msg").textContent = "Link not found.";
+    })
+    .catch(function () {
+      document.getElementById("msg").textContent = "Link not found.";
+    });
+})();
+</script>

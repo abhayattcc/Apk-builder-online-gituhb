@@ -1,136 +1,109 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>YouTube Downloader</title>
-  <style>
-    body {
-      font-family: system-ui, sans-serif;
-      background: #0f0f13;
-      color: #eee;
-      max-width: 600px;
-      margin: 40px auto;
-      padding: 20px;
-    }
-    h1 {
-      text-align: center;
-      background: linear-gradient(90deg, #ff2d55, #ff9500);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .card {
-      background: #1c1c24;
-      padding: 24px;
-      border-radius: 14px;
-      border: 1px solid #2a2a35;
-      margin: 30px 0;
-    }
-    input, select, button {
-      width: 100%;
-      padding: 13px;
-      margin: 8px 0 16px;
-      border-radius: 8px;
-      border: 1px solid #333;
-      background: #121218;
-      color: white;
-      font-size: 16px;
-    }
-    button {
-      background: linear-gradient(90deg, #ff2d55, #ff9500);
-      border: none;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .info {
-      font-size: 14px;
-      color: #aaa;
-      line-height: 1.5;
-      margin-top: 20px;
-    }
-    .file {
-      display: flex;
-      justify-content: space-between;
-      background: #1c1c24;
-      padding: 12px 16px;
-      border-radius: 8px;
-      margin: 8px 0;
-      border: 1px solid #2a2a35;
-    }
-    .file a { color: #ff9500; text-decoration: none; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Shortener</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f4f5f7;--line:#d0d4da;--accent:#2563eb;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121316;--fg:#eee;--card:#1c1e23;--line:#33363d;--accent:#5b8def}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;max-width:560px;margin:auto}
+h1{font-size:1.3rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:.8rem;margin:10px 0 4px;opacity:.8}
+input{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:1rem}
+button{padding:11px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:1rem;margin-top:12px}
+button.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+#out{word-break:break-all}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:.85rem;word-break:break-all}
+.row:first-child{border-top:0}
+.muted{opacity:.7;font-size:.8rem}
+</style>
 </head>
 <body>
-  <h1>YouTube Downloader</h1>
-  <p style="text-align:center;color:#888">Paste link → Download</p>
+<h1>URL Shortener</h1>
 
-  <div class="card">
-    <label>YouTube URL</label>
-    <input type="url" id="url" placeholder="https://youtu.be/..." />
+<div class="card">
+  <label>Long URL</label>
+  <input id="url" type="url" placeholder="https://example.com/very/long/page">
+  <label>Custom code (optional)</label>
+  <input id="code" placeholder="my-link" autocapitalize="off">
+  <button onclick="shorten()">Shorten</button>
+  <p id="out"></p>
+</div>
 
-    <label>Quality</label>
-    <select id="quality">
-      <option value="best">Best</option>
-      <option value="1080p">1080p</option>
-      <option value="720p">720p</option>
-      <option value="480p">480p</option>
-      <option value="mp3">MP3</option>
-      <option value="m4a">M4A</option>
-    </select>
+<div class="card">
+  <b>Settings</b>
+  <label>GitHub token (fine-grained, this repo only, Contents: read/write)</label>
+  <input id="token" type="password" placeholder="github_pat_...">
+  <label>Owner / repo</label>
+  <input id="owner" placeholder="owner">
+  <input id="repo" placeholder="repo" style="margin-top:6px">
+  <button class="alt" onclick="saveSettings()">Save settings</button>
+  <p class="muted">Stored only in this browser. Use on your own device.</p>
+</div>
 
-    <button onclick="start()">Download Video</button>
+<div class="card"><b>Your links</b><div id="list"></div></div>
 
-    <div class="info">
-      <b>Steps:</b><br>
-      1. Paste YouTube link<br>
-      2. Click Download<br>
-      3. On the next page click green <b>Run workflow</b><br>
-      4. Wait 2–5 minutes<br>
-      5. Refresh this page → video will appear below
-    </div>
-  </div>
+<script>
+const $ = id => document.getElementById(id);
+const S = JSON.parse(localStorage.getItem("shortener") || "{}");
+const host = location.hostname, parts = location.pathname.split("/").filter(Boolean);
+const guessOwner = host.endsWith(".github.io") ? host.split(".")[0] : "";
+const guessRepo = host.endsWith(".github.io") ? (parts[0] && !parts[0].includes(".") ? parts[0] : host) : "";
+$("token").value = S.token || "";
+$("owner").value = S.owner || guessOwner;
+$("repo").value = S.repo || guessRepo;
+const base = location.origin + location.pathname.replace(/[^/]*$/, "");
 
-  <h3>Downloaded Files</h3>
-  <div id="list">Loading...</div>
+function saveSettings() {
+  localStorage.setItem("shortener", JSON.stringify({
+    token: $("token").value.trim(), owner: $("owner").value.trim(), repo: $("repo").value.trim()
+  }));
+  $("out").textContent = "Settings saved.";
+}
+const rand = () => Math.random().toString(36).slice(2, 7);
+const dec = b64 => decodeURIComponent(escape(atob(b64.replace(/\n/g, ""))));
+const enc = s => btoa(unescape(encodeURIComponent(s)));
 
-  <script>
-    // ====== CHANGE THESE ======
-    const USER = "abhayattcc";
-    const REPO = "Apk-builder-online-gituhb";
-    // ==========================
+async function shorten() {
+  const url = $("url").value.trim();
+  let code = $("code").value.trim().replace(/[^A-Za-z0-9_-]/g, "");
+  if (!/^https?:\/\/.+/i.test(url)) { $("out").textContent = "Enter a valid http(s) URL."; return; }
+  const t = $("token").value.trim(), o = $("owner").value.trim(), r = $("repo").value.trim();
+  if (!t || !o || !r) { $("out").textContent = "Fill in the settings first."; return; }
+  const api = `https://api.github.com/repos/${o}/${r}/contents/links.json`;
+  const hdr = { Authorization: "Bearer " + t, Accept: "application/vnd.github+json" };
+  $("out").textContent = "Saving…";
+  try {
+    const g = await fetch(api, { headers: hdr });
+    if (!g.ok) throw new Error("Could not read links.json (" + g.status + ")");
+    const file = await g.json();
+    const map = JSON.parse(dec(file.content));
+    if (!code) { do { code = rand(); } while (map[code]); }
+    else if (map[code]) throw new Error("Code already in use.");
+    map[code] = url;
+    const p = await fetch(api, {
+      method: "PUT", headers: hdr,
+      body: JSON.stringify({ message: "Add " + code, content: enc(JSON.stringify(map, null, 2) + "\n"), sha: file.sha })
+    });
+    if (!p.ok) throw new Error("Save failed (" + p.status + ")");
+    const link = base + code;
+    $("out").innerHTML = `<a href="${link}">${link}</a><br><span class="muted">Live in about a minute.</span><br><button class="alt" onclick="navigator.clipboard.writeText('${link}')">Copy</button>`;
+    $("url").value = ""; $("code").value = "";
+    loadList();
+  } catch (e) { $("out").textContent = e.message; }
+}
 
-    function start() {
-      const url = document.getElementById("url").value.trim();
-      const quality = document.getElementById("quality").value;
-      if (!url) return alert("Please enter a YouTube URL");
-
-      const actions = `https://github.com/${USER}/${REPO}/actions/workflows/download-video.yml`;
-      alert("Next:\n1. Click \"Run workflow\"\n2. Paste the URL\n3. Choose quality: " + quality);
-      window.open(actions, "_blank");
-    }
-
-    async function loadFiles() {
-      const el = document.getElementById("list");
-      try {
-        const res = await fetch(`https://api.github.com/repos/${USER}/${REPO}/contents/downloads`);
-        if (!res.ok) {
-          el.innerHTML = "<p style='color:#666'>No videos yet</p>";
-          return;
-        }
-        const files = await res.json();
-        el.innerHTML = files
-          .filter(f => f.type === "file")
-          .map(f => `
-            <div class="file">
-              <span>${f.name}</span>
-              <a href="${f.download_url}" download>Download</a>
-            </div>
-          `).join("") || "<p style='color:#666'>No videos yet</p>";
-      } catch {
-        el.innerHTML = "<p style='color:#666'>No videos yet</p>";
-      }
-    }
-    loadFiles();
-  </script>
+async function loadList() {
+  try {
+    const m = await (await fetch("links.json", { cache: "no-store" })).json();
+    const keys = Object.keys(m).reverse();
+    $("list").innerHTML = keys.map(k => `<div class="row"><a href="${base + k}">/${k}</a><span>${m[k].replace(/</g, "&lt;")}</span></div>`).join("") || "<p class='muted'>No links yet.</p>";
+  } catch (e) { $("list").textContent = "Could not load links."; }
+}
+loadList();
+</script>
 </body>
 </html>
